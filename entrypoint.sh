@@ -39,8 +39,12 @@ done
 echo "Migrations applied successfully. Collecting static files..."
 python manage.py collectstatic --noinput
 
-echo "Ensuring superuser exists..."
-python manage.py ensure_superuser || true
+if [ -n "${DEPLOY_SUPERUSER_USERNAME:-}" ] && [ -n "${DEPLOY_SUPERUSER_PASSWORD:-}" ]; then
+  echo "Ensuring configured superuser exists..."
+  python manage.py ensure_superuser
+else
+  echo "Superuser credentials not configured; skipping superuser creation."
+fi
 
 echo "Starting Gunicorn..."
 exec gunicorn neural_village.wsgi:application --bind 0.0.0.0:${PORT:-8000}

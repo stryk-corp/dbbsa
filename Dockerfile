@@ -1,5 +1,5 @@
-# Use Python 3.14 slim image with system libraries pre-installed
-FROM python:3.14-slim
+# Use the Python version covered by the project requirements
+FROM python:3.13-slim
 
 # Install system dependencies required for av (PyAV)
 RUN apt-get update && apt-get install -y \

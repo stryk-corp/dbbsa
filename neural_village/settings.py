@@ -18,8 +18,15 @@ import dj_database_url
 
 BASE_DIR = Path(__file__).resolve().parent.parent
 
-SECRET_KEY = config('DJANGO_SECRET_KEY', default='dev-secret-key-change-in-production')
 DEBUG = config('DEBUG', default=True, cast=bool)
+SECRET_KEY = config(
+    'DJANGO_SECRET_KEY',
+    default='django-insecure-local-development-only-change-before-publishing',
+)
+if not DEBUG and (not SECRET_KEY or len(SECRET_KEY) < 50 or 'django-insecure-' in SECRET_KEY):
+    raise ImproperlyConfigured(
+        'DJANGO_SECRET_KEY must be set to a unique random value of at least 50 characters in production.'
+    )
 raw_allowed_hosts = config(
     'ALLOWED_HOSTS',
     default='localhost,127.0.0.1,lvh.me,.lvh.me,.onrender.com,dbbsa.com,portal.neuralvillage.com,admin.dbbsa.com,sys.neuralvillage.com'
@@ -191,7 +198,7 @@ SIMPLE_JWT = {
 # ============================================
 # CORS (for frontend-backend communication)
 # ============================================
-CORS_ALLOWED_ORIGINS = [
+default_cors_origins = [
     'http://localhost:3000',
     'http://localhost:8000',
     'https://dbbsa.com',
@@ -199,14 +206,25 @@ CORS_ALLOWED_ORIGINS = [
     'https://admin.dbbsa.com',
     'https://sys.neuralvillage.com',
 ]
+CORS_ALLOWED_ORIGINS = list(dict.fromkeys(
+    default_cors_origins
+    + [origin.strip() for origin in config('CORS_ALLOWED_ORIGINS', default='').split(',') if origin.strip()]
+))
 
 CORS_ALLOW_CREDENTIALS = True
 
 CSRF_TRUSTED_ORIGINS = [
     'http://lvh.me:8000',
     'http://portal.lvh.me:8000',
+    'https://dbbsa.com',
     'https://portal.neuralvillage.com',
+    'https://admin.dbbsa.com',
+    'https://sys.neuralvillage.com',
 ]
+CSRF_TRUSTED_ORIGINS = list(dict.fromkeys(
+    CSRF_TRUSTED_ORIGINS
+    + [origin.strip() for origin in config('CSRF_TRUSTED_ORIGINS', default='').split(',') if origin.strip()]
+))
 
 # ============================================
 # INTERNATIONALIZATION
@@ -295,8 +313,12 @@ CELERY_TASK_SERIALIZER = 'json'
 # ============================================
 if not DEBUG:
     SECURE_SSL_REDIRECT = True
+    SECURE_PROXY_SSL_HEADER = ('HTTP_X_FORWARDED_PROTO', 'https')
     SESSION_COOKIE_SECURE = True
     CSRF_COOKIE_SECURE = True
+    SECURE_HSTS_SECONDS = config('SECURE_HSTS_SECONDS', default=31536000, cast=int)
+    SECURE_HSTS_INCLUDE_SUBDOMAINS = True
+    SECURE_HSTS_PRELOAD = config('SECURE_HSTS_PRELOAD', default=False, cast=bool)
     SECURE_BROWSER_XSS_FILTER = True
     SECURE_CONTENT_SECURITY_POLICY = {
         "default-src": ("'self'",),
