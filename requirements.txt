@@ -1,5 +1,5 @@
 # DBBSA Django Project Requirements
-# Python 3.13+
+# Python 3.12+
 
 # Core Framework
 Django==4.2.13
@@ -13,7 +13,7 @@ django-otp==1.2.0  # Two-factor authentication
 qrcode==7.4.2  # 2FA QR codes
 
 # Database
-psycopg2-binary==2.9.12  # PostgreSQL adapter (Python 3.13 compatible)
+psycopg2-binary==2.9.12  # PostgreSQL adapter
 
 # Caching & Task Queue
 redis==5.0.1

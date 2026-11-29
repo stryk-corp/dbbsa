@@ -18,7 +18,7 @@ The local default database is SQLite. Set `DJANGO_SECRET_KEY`, `DEBUG=False`, an
 
 ## Render deployment
 
-The included `render.yaml` provisions a Render PostgreSQL database and Docker web service. Render supplies `DATABASE_URL` automatically. To use Supabase instead, set `SUPABASE_DATABASE_URL` in the Render web service environment; it takes precedence over Render's `DATABASE_URL` and requires SSL. The Render database remains available as a fallback.
+The included `render.yaml` provisions a Render PostgreSQL database and Docker web service. Render uses the Python version in `.python-version`; the Docker image uses the same Python 3.12 runtime. Render supplies `DATABASE_URL` automatically. To use Supabase instead, set `SUPABASE_DATABASE_URL` in the Render web service environment; it takes precedence over Render's `DATABASE_URL` and requires SSL. The Render database remains available as a fallback.
 
 For a new, empty Supabase database:
 
