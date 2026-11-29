@@ -117,7 +117,8 @@ WSGI_APPLICATION = 'neural_village.wsgi.application'
 # ============================================
 # DATABASE
 # ============================================
-DATABASE_URL = config('DATABASE_URL', default=None)
+SUPABASE_DATABASE_URL = config('SUPABASE_DATABASE_URL', default=None)
+DATABASE_URL = SUPABASE_DATABASE_URL or config('DATABASE_URL', default=None)
 DB_HOST = config('DB_HOST', default=None)
 DB_NAME = config('DB_NAME', default=None)
 DB_USER = config('DB_USER', default=None)
@@ -126,13 +127,17 @@ DB_PORT = config('DB_PORT', default=None)
 
 if DATABASE_URL:
     DATABASES = {
-        'default': dj_database_url.parse(DATABASE_URL, conn_max_age=600)
+        'default': dj_database_url.parse(
+            DATABASE_URL,
+            conn_max_age=600,
+            ssl_require=bool(SUPABASE_DATABASE_URL),
+        )
     }
 else:
     if not DEBUG and not DB_HOST:
         raise ImproperlyConfigured(
             'DATABASE_URL or DB_HOST must be configured for production. '
-            'On Render, link the Postgres database service and ensure DATABASE_URL is available.'
+            'Configure DATABASE_URL or SUPABASE_DATABASE_URL for PostgreSQL.'
         )
 
     DATABASES = {

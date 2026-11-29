@@ -21,6 +21,8 @@ services:
         fromDatabase:
           name: dbbsa-db
           property: connectionString
+      - key: SUPABASE_DATABASE_URL
+        sync: false
     healthCheckPath: /
   - type: postgres
     name: dbbsa-db

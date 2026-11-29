@@ -18,7 +18,17 @@ The local default database is SQLite. Set `DJANGO_SECRET_KEY`, `DEBUG=False`, an
 
 ## Render deployment
 
-The included `render.yaml` provisions a PostgreSQL database and Docker web service. Render supplies `DATABASE_URL` automatically.
+The included `render.yaml` provisions a Render PostgreSQL database and Docker web service. Render supplies `DATABASE_URL` automatically. To use Supabase instead, set `SUPABASE_DATABASE_URL` in the Render web service environment; it takes precedence over Render's `DATABASE_URL` and requires SSL. The Render database remains available as a fallback.
+
+For a new, empty Supabase database:
+
+1. Create a Supabase project and open **Connect** in its dashboard.
+2. Select the **Session pooler** connection string and copy its URI. Do not use the transaction pooler for this Django deployment.
+3. In Render, open the web service's **Environment** settings and add `SUPABASE_DATABASE_URL` with that URI. Keep the URI private.
+4. To create a Django admin account on the new database, add `DEPLOY_SUPERUSER_USERNAME` and `DEPLOY_SUPERUSER_PASSWORD` (and optionally `DEPLOY_SUPERUSER_EMAIL`) in Render's environment settings.
+5. Redeploy. The startup script applies Django migrations; the configured superuser is created if it does not already exist.
+
+This switches the app to an empty database; it does not copy users or records from the Render database.
 
 Required or recommended environment variables:
 
