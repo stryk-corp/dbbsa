@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
 set -e
+export DJANGO_SETTINGS_MODULE="${DJANGO_SETTINGS_MODULE:-neural_village.settings}"
 
 # Simple entrypoint to wait for DB, run migrations, ensure superuser, then start gunicorn
 RETRIES=${MIGRATE_RETRIES:-30}
