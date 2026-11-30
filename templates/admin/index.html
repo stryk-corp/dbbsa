@@ -1,0 +1,137 @@
+{% extends "admin/base_site.html" %}
+{% load i18n %}
+
+{% block bodyclass %}{{ block.super }} dbbsa-dashboard-page{% endblock %}
+{% block breadcrumbs %}{% endblock %}
+
+{% block content %}
+<div id="content-main" class="dbbsa-dashboard">
+    <section class="dbbsa-hero" aria-labelledby="dashboard-title">
+        <div class="dbbsa-hero-copy">
+            <p class="dbbsa-eyebrow">DBBSA · Platform administration</p>
+            <h1 id="dashboard-title">Welcome back, {{ user.first_name|default:user.username }}</h1>
+            <p>Manage schools, applications, learning, and platform operations from one place.</p>
+        </div>
+        <a class="dbbsa-hero-link" href="{% url 'super_admin:dashboard' %}">
+            Open command centre <span aria-hidden="true">→</span>
+        </a>
+    </section>
+
+    <nav class="dbbsa-quick-actions" aria-label="Quick actions">
+        <a href="{% url 'admin:core_waitlistentry_changelist' %}">
+            <span class="dbbsa-action-icon" aria-hidden="true">01</span>
+            <span><strong>Review applications</strong><small>Check submissions and approvals</small></span>
+            <span class="dbbsa-action-arrow" aria-hidden="true">→</span>
+        </a>
+        <a href="{% url 'admin:core_school_changelist' %}">
+            <span class="dbbsa-action-icon" aria-hidden="true">02</span>
+            <span><strong>Manage schools</strong><small>View partners and school capacity</small></span>
+            <span class="dbbsa-action-arrow" aria-hidden="true">→</span>
+        </a>
+        <a href="{% url 'admin:core_cohort_add' %}">
+            <span class="dbbsa-action-icon" aria-hidden="true">03</span>
+            <span><strong>Create a cohort</strong><small>Assign an instructor and modules</small></span>
+            <span class="dbbsa-action-arrow" aria-hidden="true">→</span>
+        </a>
+        <a href="{% url 'admin:core_module_add' %}">
+            <span class="dbbsa-action-icon" aria-hidden="true">04</span>
+            <span><strong>Create a module</strong><small>Build and publish learning content</small></span>
+            <span class="dbbsa-action-arrow" aria-hidden="true">→</span>
+        </a>
+    </nav>
+
+    <div class="dbbsa-dashboard-layout">
+        <section class="dbbsa-applications" aria-labelledby="management-title">
+            <div class="dbbsa-section-heading">
+                <div>
+                    <p class="dbbsa-eyebrow dbbsa-eyebrow-muted">Workspace</p>
+                    <h2 id="management-title">Management areas</h2>
+                </div>
+                <span class="dbbsa-section-note">Choose an area to view or update records</span>
+            </div>
+
+            {% if app_list %}
+                <div class="dbbsa-app-grid">
+                    {% for app in app_list %}
+                        <section class="dbbsa-app-card" aria-labelledby="app-{{ app.app_label }}">
+                            <header class="dbbsa-app-card-heading">
+                                <div>
+                                    <p class="dbbsa-app-kicker">{{ app.app_label|capfirst }}</p>
+                                    <h3 id="app-{{ app.app_label }}">{{ app.name }}</h3>
+                                </div>
+                                <span class="dbbsa-count">{{ app.models|length }} area{{ app.models|length|pluralize }}</span>
+                            </header>
+                            <div class="dbbsa-model-list">
+                                {% for model in app.models %}
+                                    <article class="dbbsa-model-row">
+                                        <div class="dbbsa-model-info">
+                                            {% if model.admin_url %}
+                                                <a class="dbbsa-model-name" href="{{ model.admin_url }}">
+                                            {% else %}
+                                                <span class="dbbsa-model-name">
+                                            {% endif %}
+                                                {% if model.object_name == 'CBT_Question' %}Quiz questions
+                                                {% elif model.object_name == 'CBT_Quiz' %}Quizzes
+                                                {% elif model.object_name == 'CBT_Session' %}Quiz attempts
+                                                {% elif model.object_name == 'Lab_Project' %}Lab projects
+                                                {% elif model.object_name == 'Lab_Submission' %}Project submissions
+                                                {% elif model.object_name == 'User_Profile' %}User profiles
+                                                {% elif model.object_name == 'WaitlistEntry' %}Applications
+                                                {% elif model.object_name == 'TransactionWebhookLog' %}Payment events
+                                                {% else %}{{ model.name|capfirst }}{% endif %}
+                                            {% if model.admin_url %}</a>{% else %}</span>{% endif %}
+                                            <span class="dbbsa-model-hint">Records and settings</span>
+                                        </div>
+                                        <div class="dbbsa-model-actions">
+                                            {% if model.add_url %}
+                                                <a class="dbbsa-add-link" href="{{ model.add_url }}" aria-label="Add {{ model.name }}">Add</a>
+                                            {% endif %}
+                                            {% if model.admin_url %}
+                                                <a class="dbbsa-manage-link" href="{{ model.admin_url }}" aria-label="Manage {{ model.name }}">Manage</a>
+                                            {% endif %}
+                                        </div>
+                                    </article>
+                                {% endfor %}
+                            </div>
+                        </section>
+                    {% endfor %}
+                </div>
+            {% else %}
+                <p class="dbbsa-empty-state">{% translate "You don’t have permission to view or edit anything." %}</p>
+            {% endif %}
+        </section>
+
+        <aside class="dbbsa-activity" aria-labelledby="activity-title">
+            <div class="dbbsa-section-heading">
+                <div>
+                    <p class="dbbsa-eyebrow dbbsa-eyebrow-muted">Audit trail</p>
+                    <h2 id="activity-title">Recent activity</h2>
+                </div>
+            </div>
+            {% if log_entries %}
+                <ol class="dbbsa-activity-list">
+                    {% for entry in log_entries %}
+                        <li>
+                            <span class="dbbsa-activity-marker" aria-hidden="true"></span>
+                            <div>
+                                <p class="dbbsa-activity-action">
+                                    {% if entry.is_addition %}Added{% elif entry.is_deletion %}Deleted{% else %}Updated{% endif %}
+                                    {% if entry.content_type %}{{ entry.content_type.name }}{% else %}record{% endif %}
+                                </p>
+                                <p class="dbbsa-activity-object">{{ entry.object_repr }}</p>
+                                <time datetime="{{ entry.action_time|date:'c' }}">{{ entry.action_time|date:"M j, Y · H:i" }}</time>
+                            </div>
+                        </li>
+                    {% endfor %}
+                </ol>
+            {% else %}
+                <div class="dbbsa-activity-empty">
+                    <span aria-hidden="true">✓</span>
+                    <p>No recent changes. Admin activity will appear here as records are updated.</p>
+                </div>
+            {% endif %}
+            <a class="dbbsa-all-activity" href="{% url 'admin:core_navigationevent_changelist' %}">View portal activity <span aria-hidden="true">→</span></a>
+        </aside>
+    </div>
+</div>
+{% endblock %}

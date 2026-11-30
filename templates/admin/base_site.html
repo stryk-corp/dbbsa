@@ -1,0 +1,21 @@
+{% extends "admin/base.html" %}
+{% load static %}
+
+{% block title %}{{ title }} | DBBSA Administration{% endblock %}
+
+{% block branding %}
+<h1 id="site-name">
+    <a class="dbbsa-admin-brand" href="{% url 'admin:index' %}">
+        DBBSA <span>Administration</span>
+    </a>
+</h1>
+{% endblock %}
+
+{% block nav-global %}
+<a class="dbbsa-command-link" href="{% url 'super_admin:dashboard' %}">Command centre</a>
+{% endblock %}
+
+{% block extrastyle %}
+    {{ block.super }}
+    <link rel="stylesheet" href="{% static 'css/dbbsa-admin.css' %}">
+{% endblock %}
