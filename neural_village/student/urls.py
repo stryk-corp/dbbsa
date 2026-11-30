@@ -15,6 +15,7 @@ urlpatterns = [
     path('chat/send/', views.chat_send, name='chat_send'),
     path('chat/poll/', views.chat_poll, name='chat_poll'),
     path('courses/', views.courses, name='courses'),
+    path('courses/enroll/<uuid:cohort_id>/', views.enroll_in_cohort, name='enroll_cohort'),
     path('webrtc/offer/', views.webrtc_offer, name='webrtc_offer'),
     path('webrtc/ice-candidate/', views.webrtc_ice_candidate, name='webrtc_ice_candidate'),
     path('webrtc/close/', views.webrtc_close, name='webrtc_close'),

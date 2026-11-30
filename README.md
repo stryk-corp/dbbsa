@@ -46,3 +46,13 @@ After deployment, verify:
 python manage.py check --deploy
 python manage.py migrate --check
 ```
+
+## Admin and course setup
+
+- Sign in as a Django superuser at `/admin/`, or open the command centre at `/system-admin/`.
+- In **Roles & school access**, link each school administrator profile to its school. School administrators only see their assigned school's cohorts, onboarding applications, and hardware; the global Django admin is superuser-only.
+- Create and publish learning content under **Modules**.
+- Create a **Cohort**, select its school, track, instructor, dates, capacity, and assigned modules, then save it as active.
+- Student applications collect school, date of birth, and learning track. Approving a complete student application creates the student's portal profile. The student can sign in and join an available matching cohort from **Courses**.
+
+The application and cohort migrations run during deployment; no manual SQL is required.

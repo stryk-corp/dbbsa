@@ -12,6 +12,7 @@ This follows a monolithic-first approach with clear internal separation of conce
 
 from django.db import models
 from django.contrib.auth.models import User
+from django.core.exceptions import ValidationError
 from django.utils import timezone
 import uuid
 
@@ -69,6 +70,7 @@ class Cohort(models.Model):
     status = models.CharField(max_length=20, choices=COHORT_STATUS, default='active')
     
     instructor = models.ForeignKey('Instructor', on_delete=models.SET_NULL, null=True, related_name='cohorts_taught')
+    modules = models.ManyToManyField('Module', blank=True, related_name='cohorts')
     start_date = models.DateField()
     end_date = models.DateField()
     
@@ -102,6 +104,13 @@ class User_Profile(models.Model):
     user = models.OneToOneField(User, on_delete=models.CASCADE, related_name='profile')
     role = models.CharField(max_length=20, choices=ROLE_CHOICES)
     digital_id = models.CharField(max_length=20, unique=True)  # e.g., "NV-KNSB-001"
+    school = models.ForeignKey(
+        School,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name='user_profiles',
+    )
     
     # Domain access control
     allowed_domains = models.CharField(
@@ -273,6 +282,7 @@ class WaitlistEntry(models.Model):
     phone = models.CharField(max_length=30, blank=True)
     dob = models.DateField(null=True, blank=True)
     role_requested = models.CharField(max_length=32, blank=True)
+    track = models.CharField(max_length=20, choices=Student.TRACK_CHOICES, blank=True)
     target_school = models.ForeignKey(School, on_delete=models.SET_NULL, null=True, blank=True)
     status = models.CharField(max_length=32, choices=STATUS_CHOICES, default='PENDING')
     payment_reference = models.CharField(max_length=150, blank=True)
@@ -289,6 +299,26 @@ class WaitlistEntry(models.Model):
             models.Index(fields=['email']),
             models.Index(fields=['payment_reference']),
         ]
+
+    def clean(self):
+        super().clean()
+        role = (self.role_requested or '').strip().lower().replace(' ', '_')
+        if role == 'guardian':
+            role = 'parent'
+        if self.status == 'APPROVED' and role == 'student':
+            missing = {}
+            if not (self.full_name or '').strip():
+                missing['full_name'] = 'Enter the student’s full name before approving this application.'
+            if not self.target_school_id:
+                missing['target_school'] = 'Select the student’s school before approving this application.'
+            if not self.dob:
+                missing['dob'] = 'Enter the student’s date of birth before approving this application.'
+            if not self.track:
+                missing['track'] = 'Select the student’s learning track before approving this application.'
+            elif self.target_school_id and self.target_school.tracks_offered not in (self.track, 'both'):
+                missing['track'] = 'The selected school does not offer this learning track.'
+            if missing:
+                raise ValidationError(missing)
 
     def __str__(self):
         return f"WaitlistEntry {self.email} - {self.status}"

@@ -1,5 +1,6 @@
 import json
-from datetime import timedelta
+import uuid
+from datetime import date, timedelta
 from decimal import Decimal
 import requests
 from django.conf import settings
@@ -10,7 +11,7 @@ from django.utils import timezone
 from django.views.decorators.http import require_http_methods
 from django.http import HttpResponseBadRequest, HttpResponseServerError, JsonResponse
 
-from neural_village.core.models import Invoice, WaitlistEntry, School
+from neural_village.core.models import Invoice, Student, WaitlistEntry, School
 
 
 def _use_fake_payment():
@@ -193,29 +194,89 @@ def apply_details(request, token):
         return HttpResponseBadRequest('Invalid or expired token')
 
     if request.method == 'GET':
-        schools = School.objects.filter(is_active=True)
-        return render(request, 'apply/details.html', {'wait': wait, 'schools': schools})
+        return render(request, 'apply/details.html', {
+            'wait': wait,
+            'schools': School.objects.filter(is_active=True),
+            'track_choices': Student.TRACK_CHOICES,
+            'form_data': {
+                'full_name': wait.full_name,
+                'phone': wait.phone,
+                'dob': wait.dob.isoformat() if wait.dob else '',
+                'role': 'parent' if wait.role_requested == 'guardian' else wait.role_requested or 'student',
+                'school_id': str(wait.target_school_id or ''),
+                'track': wait.track,
+            },
+        })
 
     # POST — save applicant details
-    full_name = request.POST.get('full_name')
-    phone = request.POST.get('phone')
-    dob = request.POST.get('dob')
-    role = request.POST.get('role')
-    school_id = request.POST.get('school_id')
+    full_name = (request.POST.get('full_name') or '').strip()
+    phone = (request.POST.get('phone') or '').strip()
+    dob = (request.POST.get('dob') or '').strip()
+    role = (request.POST.get('role') or 'student').strip().lower()
+    if role == 'guardian':
+        role = 'parent'
+    school_id = (request.POST.get('school_id') or '').strip()
+    track = (request.POST.get('track') or '').strip()
+    errors = []
 
-    wait.full_name = full_name or wait.full_name
-    wait.phone = phone or wait.phone
+    if not full_name:
+        errors.append('Enter the applicant’s full legal name.')
+    if not phone:
+        errors.append('Enter a phone number where the applicant can be reached.')
+    if role not in ('student', 'parent'):
+        errors.append('Choose Student or Parent / Guardian as the applicant role.')
+
+    dob_value = None
     if dob:
         try:
-            wait.dob = timezone.datetime.fromisoformat(dob).date()
-        except Exception:
-            pass
-    wait.role_requested = role or wait.role_requested
+            dob_value = date.fromisoformat(dob)
+        except ValueError:
+            errors.append('Enter a valid date of birth.')
+
+    target_school = None
     if school_id:
         try:
-            wait.target_school = School.objects.get(id=school_id)
-        except Exception:
-            pass
+            school_uuid = uuid.UUID(school_id)
+        except (ValueError, AttributeError, TypeError):
+            errors.append('Choose an active partner school.')
+        else:
+            target_school = School.objects.filter(id=school_uuid, is_active=True).first()
+            if not target_school:
+                errors.append('Choose an active partner school.')
+
+    valid_tracks = {value for value, _ in Student.TRACK_CHOICES}
+    if role == 'student':
+        if not dob_value:
+            errors.append('Date of birth is required for student registration.')
+        if not target_school:
+            errors.append('Choose a partner school for student registration.')
+        if track not in valid_tracks:
+            errors.append('Choose Primary or Secondary as the student’s learning track.')
+        elif target_school and target_school.tracks_offered not in (track, 'both'):
+            errors.append('That school does not currently offer the selected learning track.')
+
+    if errors:
+        return render(request, 'apply/details.html', {
+            'wait': wait,
+            'schools': School.objects.filter(is_active=True),
+            'track_choices': Student.TRACK_CHOICES,
+            'errors': errors,
+            'form_data': {
+                'full_name': full_name,
+                'phone': phone,
+                'dob': dob,
+                'role': role,
+                'school_id': school_id,
+                'track': track,
+            },
+        }, status=400)
+
+    wait.full_name = full_name
+    wait.phone = phone
+    wait.dob = dob_value
+    wait.role_requested = role
+    wait.target_school = target_school
+    wait.track = track if role == 'student' else ''
     wait.status = 'PENDING'
     wait.save()
 

@@ -69,28 +69,26 @@ class DomainRoutingMiddleware(MiddlewareMixin):
         request.portal_config = None
         
         # Match domain to portal
-        for domain, config in self.DOMAIN_MAPPING.items():
+        for domain, config in sorted(
+            self.DOMAIN_MAPPING.items(),
+            key=lambda item: len(item[0]),
+            reverse=True,
+        ):
             if host == domain or host.endswith('.' + domain):
                 request.portal_config = config
                 request.portal_name = config['portal']
                 break
         
-        # Allow Django admin paths for staff/superusers and unauthenticated users (for login)
-        if request.path.startswith('/admin/'):
+        # Django admin contains global data; only superusers may access it.
+        if request.path.startswith(('/admin/', '/django-admin/')):
             if request.user.is_authenticated:
-                if getattr(request.user, 'is_staff', False) or getattr(request.user, 'is_superuser', False):
-                    return None  # Allow staff/superusers
-                # Non-staff authenticated user trying to access admin
+                if request.user.is_superuser:
+                    return None
                 return redirect('auth:unauthorized')
             # Unauthenticated user can see admin login page
             return None
 
         # If user is authenticated, verify they have access to this domain
-        # Allow Django staff/superusers to use the admin domain regardless of profile
-        if request.user.is_authenticated and request.portal_config and request.portal_config.get('portal') == 'school_admin':
-            if getattr(request.user, 'is_staff', False) or getattr(request.user, 'is_superuser', False):
-                return None
-
         if request.user.is_authenticated and request.portal_config:
             try:
                 profile = request.user.profile
@@ -100,10 +98,10 @@ class DomainRoutingMiddleware(MiddlewareMixin):
             except User_Profile.DoesNotExist:
                 pass
 
-        # Redirect root of admin domain to Django admin login to avoid loops
+        # Send school administrators to the school-scoped portal, not global Django admin.
         if request.portal_config and request.portal_config.get('portal') == 'school_admin':
             if request.path in ['', '/']:
-                return redirect('/admin/login/')
+                return redirect('/portal/school/')
 
 
 class RoleBasedAccessMiddleware(MiddlewareMixin):

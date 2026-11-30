@@ -1,0 +1,48 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Hardware | {{ school_name }}</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+</head>
+<body class="min-h-screen bg-slate-50 text-slate-900">
+    <main class="mx-auto max-w-7xl px-5 py-8 sm:px-8 sm:py-10">
+        <a href="{% url 'school_admin:dashboard' %}" class="text-sm font-semibold text-emerald-800 hover:underline">← School dashboard</a>
+        <div class="mt-5">
+            <p class="text-xs font-semibold uppercase tracking-[0.2em] text-emerald-800">School portal</p>
+            <h1 class="mt-2 text-3xl font-bold">Hardware inventory</h1>
+            <p class="mt-2 text-slate-600">{{ school_name }}</p>
+        </div>
+        {% if school_setup_missing %}
+            <div role="alert" class="mt-6 rounded-xl border border-amber-300 bg-amber-50 p-4 text-amber-950">Your account is not linked to a school. Contact a DBBSA super administrator.</div>
+        {% endif %}
+        <section class="mt-7 overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
+            {% if devices %}
+                <div class="overflow-x-auto">
+                    <table class="w-full min-w-[650px] text-left text-sm">
+                        <thead class="bg-slate-100 text-xs uppercase tracking-wide text-slate-600">
+                            <tr><th class="px-5 py-4">Device</th><th class="px-5 py-4">Serial number</th><th class="px-5 py-4">Assigned student</th><th class="px-5 py-4">Status</th><th class="px-5 py-4">Connection</th><th class="px-5 py-4">Last sync</th></tr>
+                        </thead>
+                        <tbody class="divide-y divide-slate-100">
+                            {% for device in devices %}
+                                <tr>
+                                    <td class="px-5 py-4 font-semibold">{{ device.get_asset_type_display }}</td>
+                                    <td class="px-5 py-4">{{ device.serial_number }}</td>
+                                    <td class="px-5 py-4">{% if device.assigned_to %}{{ device.assigned_to.first_name }} {{ device.assigned_to.last_name }}{% else %}Unassigned{% endif %}</td>
+                                    <td class="px-5 py-4">{{ device.get_status_display }}</td>
+                                    <td class="px-5 py-4">{% if device.is_online %}<span class="font-semibold text-emerald-700">Online</span>{% else %}<span class="text-slate-500">Offline</span>{% endif %}</td>
+                                    <td class="px-5 py-4">{% if device.last_sync %}{{ device.last_sync|timesince }} ago{% else %}No sync recorded{% endif %}</td>
+                                </tr>
+                            {% endfor %}
+                        </tbody>
+                    </table>
+                </div>
+            {% else %}
+                <p class="p-6 text-sm text-slate-600">There are no devices assigned to this school yet.</p>
+            {% endif %}
+        </section>
+        <p class="mt-4 text-xs text-slate-500">This page is read-only. Contact a DBBSA administrator to update device records.</p>
+    </main>
+</body>
+</html>

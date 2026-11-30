@@ -1,0 +1,51 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Student onboarding | {{ school_name }}</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+</head>
+<body class="min-h-screen bg-slate-50 text-slate-900">
+    <main class="mx-auto max-w-7xl px-5 py-8 sm:px-8 sm:py-10">
+        <a href="{% url 'school_admin:dashboard' %}" class="text-sm font-semibold text-emerald-800 hover:underline">← School dashboard</a>
+        <div class="mt-5 flex flex-wrap items-end justify-between gap-3">
+            <div>
+                <p class="text-xs font-semibold uppercase tracking-[0.2em] text-emerald-800">School portal</p>
+                <h1 class="mt-2 text-3xl font-bold">Student onboarding</h1>
+                <p class="mt-2 text-slate-600">{{ school_name }}</p>
+            </div>
+            <span class="rounded-full bg-amber-100 px-4 py-2 text-sm font-semibold text-amber-900">{{ pending_applications }} pending</span>
+        </div>
+        {% if school_setup_missing %}
+            <div role="alert" class="mt-6 rounded-xl border border-amber-300 bg-amber-50 p-4 text-amber-950">Your account is not linked to a school. Contact a DBBSA super administrator.</div>
+        {% endif %}
+        <section class="mt-7 overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
+            {% if applications %}
+                <div class="overflow-x-auto">
+                    <table class="w-full min-w-[700px] text-left text-sm">
+                        <thead class="bg-slate-100 text-xs uppercase tracking-wide text-slate-600">
+                            <tr><th class="px-5 py-4">Applicant</th><th class="px-5 py-4">Email</th><th class="px-5 py-4">Role</th><th class="px-5 py-4">Track</th><th class="px-5 py-4">Status</th><th class="px-5 py-4">Received</th></tr>
+                        </thead>
+                        <tbody class="divide-y divide-slate-100">
+                            {% for application in applications %}
+                                <tr>
+                                    <td class="px-5 py-4 font-semibold">{{ application.full_name|default:"Name not provided" }}</td>
+                                    <td class="px-5 py-4">{{ application.email }}</td>
+                                    <td class="px-5 py-4">{{ application.role_requested|default:"Student"|title }}</td>
+                                    <td class="px-5 py-4">{{ application.get_track_display|default:"Not selected" }}</td>
+                                    <td class="px-5 py-4">{{ application.get_status_display }}</td>
+                                    <td class="px-5 py-4">{{ application.created_at|date:"M j, Y" }}</td>
+                                </tr>
+                            {% endfor %}
+                        </tbody>
+                    </table>
+                </div>
+            {% else %}
+                <p class="p-6 text-sm text-slate-600">There are no applications waiting for this school.</p>
+            {% endif %}
+        </section>
+        <p class="mt-4 text-xs text-slate-500">Applications are reviewed and approved by a DBBSA administrator.</p>
+    </main>
+</body>
+</html>

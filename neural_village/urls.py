@@ -5,7 +5,7 @@ Multi-domain routing for public, school admin, and super admin portals
 Routing Structure:
 - dbbsa.com/ → Public landing page + student/instructor/parent portals
 - admin.dbbsa.com/ → School admin portal (hidden from public)
-- sys.neuralvillage.com/ → Super admin portal (internal system access)
+- /system-admin/ → Super admin command centre on the unified deployment
 """
 
 from django.contrib import admin
@@ -66,7 +66,7 @@ urlpatterns_super_admin = [
     # System API
     path('api/v1/', include('neural_village.api.super_admin_urls', namespace='api_super_admin')),
     
-    # Django admin (restricted to super admins)
+    # Django admin (restricted to superusers)
     path('django-admin/', admin.site.urls),
 ]
 
@@ -89,17 +89,18 @@ def get_urlpatterns_for_domain(host):
 
 # Unified URL patterns with admin and API
 urlpatterns = [
-    # Admin interface (accessible from any domain to admins only)
+    # Global Django admin (superusers only; enforced by middleware)
     path('admin/', admin.site.urls),
     
     # Include all portal-specific patterns
     *urlpatterns_public,
 ]
 
-# Add school admin patterns conditionally
-# (In production, you'd use separate settings files per domain)
-if settings.DEBUG:
-    urlpatterns += urlpatterns_school_admin + urlpatterns_super_admin
+# Expose the super-admin command centre and API on the unified deployment.
+urlpatterns += [
+    path('system-admin/', include('neural_village.super_admin.urls', namespace='super_admin')),
+    path('system-admin/api/v1/', include('neural_village.api.super_admin_urls', namespace='api_super_admin')),
+]
 
 # ============================================
 # ARCHITECTURE NOTE: Multi-Domain Pattern

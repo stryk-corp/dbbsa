@@ -1,14 +1,15 @@
 import json
 import asyncio
 from django.contrib import messages
+from django.db import transaction
 from django.http import JsonResponse
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
 from django.views.decorators.http import require_GET, require_POST, require_http_methods
 from django.utils import timezone
-from django.db.models import Q
+from django.db.models import Count, F, Prefetch, Q
 from neural_village.auth.decorators import role_required
-from neural_village.core.models import AttendanceRecord, AttendanceSession, CBT_Quiz, CBT_Session, Module, Student
+from neural_village.core.models import AttendanceRecord, AttendanceSession, CBT_Quiz, CBT_Session, Cohort, Module, Student
 from neural_village.student.models import ChatMessage
 
 try:
@@ -521,58 +522,151 @@ def courses(request):
     student_profile = getattr(request.user, 'student_profile', None)
     context = _base_context(request)
 
-    if student_profile and student_profile.cohort:
-        modules = Module.objects.filter(
-            is_published=True,
-        ).filter(
-            Q(track=student_profile.track) | Q(track='both')
-        ).order_by('code')
-
-        quizzes = CBT_Quiz.objects.filter(
-            module__in=modules,
-            is_published=True,
-        ).select_related('module')
-
-        sessions = CBT_Session.objects.filter(
-            student=student_profile,
-            quiz__in=quizzes,
-        ).select_related('quiz')
-        session_map = {session.quiz_id: session for session in sessions}
-
-        module_rows = []
-        for module in modules:
-            module_quizzes = [quiz for quiz in quizzes if quiz.module_id == module.id]
-            progress_count = sum(1 for quiz in module_quizzes if session_map.get(quiz.id) and session_map[quiz.id].status == 'graded')
-            module_rows.append({
-                'code': module.code,
-                'name': module.name,
-                'description': module.description,
-                'credits': module.credits,
-                'duration_weeks': module.duration_weeks,
-                'quiz_count': len(module_quizzes),
-                'graded_quizzes': progress_count,
-                'track': module.get_track_display(),
-            })
-
+    if student_profile:
         context.update({
-            'course_modules': module_rows,
-            'course_message': 'Your current curriculum modules are listed here with CBT quiz progress and class links.',
-            'courses_cta': {
-                'assignments': 'student:assignments',
-                'live_quizzes': 'student:live_quizzes',
-                'chat': 'student:chat',
-            },
-            'cohort_name': student_profile.cohort.name,
+            'student_profile_ready': True,
+            'has_cohort': bool(student_profile.cohort_id),
+            'available_cohorts': Cohort.objects.none(),
         })
+
+        if student_profile.cohort:
+            cohort = student_profile.cohort
+            modules = cohort.modules.filter(is_published=True).filter(
+                Q(track=student_profile.track) | Q(track='both')
+            ).order_by('code')
+
+            quizzes = CBT_Quiz.objects.filter(
+                module__in=modules,
+                is_published=True,
+            ).select_related('module')
+
+            sessions = CBT_Session.objects.filter(
+                student=student_profile,
+                quiz__in=quizzes,
+            ).select_related('quiz')
+            session_map = {session.quiz_id: session for session in sessions}
+
+            module_rows = []
+            for module in modules:
+                module_quizzes = [quiz for quiz in quizzes if quiz.module_id == module.id]
+                progress_count = sum(1 for quiz in module_quizzes if session_map.get(quiz.id) and session_map[quiz.id].status == 'graded')
+                module_rows.append({
+                    'code': module.code,
+                    'name': module.name,
+                    'description': module.description,
+                    'credits': module.credits,
+                    'duration_weeks': module.duration_weeks,
+                    'quiz_count': len(module_quizzes),
+                    'graded_quizzes': progress_count,
+                    'track': module.get_track_display(),
+                })
+
+            context.update({
+                'course_modules': module_rows,
+                'course_message': 'Your cohort modules are listed here with CBT quiz progress and class links.',
+                'courses_cta': {
+                    'assignments': 'student:assignments',
+                    'live_quizzes': 'student:live_quizzes',
+                    'chat': 'student:chat',
+                },
+                'cohort_name': cohort.name,
+                'cohort_instructor': cohort.instructor,
+            })
+        else:
+            available_cohorts = Cohort.objects.filter(
+                school=student_profile.school,
+                status='active',
+            ).filter(
+                Q(track=student_profile.track) | Q(track='both'),
+                Q(modules__track=student_profile.track) | Q(modules__track='both'),
+                modules__is_published=True,
+            ).annotate(
+                active_enrollment=Count(
+                    'students',
+                    filter=Q(students__is_active=True),
+                    distinct=True,
+                )
+            ).filter(
+                active_enrollment__lt=F('max_students')
+            ).select_related(
+                'instructor',
+            ).prefetch_related(
+                Prefetch(
+                    'modules',
+                    queryset=Module.objects.filter(is_published=True).filter(
+                        Q(track=student_profile.track) | Q(track='both')
+                    ).order_by('code'),
+                    to_attr='eligible_modules',
+                ),
+            ).distinct().order_by('start_date', 'name')
+
+            context.update({
+                'course_modules': [],
+                'course_message': 'Choose an open cohort at your school to see its assigned modules and join your class.',
+                'courses_cta': {},
+                'cohort_name': 'Not enrolled',
+                'available_cohorts': available_cohorts,
+            })
     else:
         context.update({
             'course_modules': [],
-            'course_message': 'Your student profile is not fully linked yet. Courses will appear once your cohort is assigned.',
+            'course_message': 'Your student profile is not ready yet. Contact your school administrator to finish setting up your account.',
             'courses_cta': {},
-            'cohort_name': 'Unknown Cohort',
+            'cohort_name': 'Profile setup required',
+            'student_profile_ready': False,
+            'has_cohort': False,
         })
 
     return render(request, 'student/courses.html', context)
+
+
+@role_required('student')
+@require_POST
+def enroll_in_cohort(request, cohort_id):
+    student_profile = getattr(request.user, 'student_profile', None)
+    if not student_profile:
+        messages.error(request, 'Your student profile is not ready yet. Contact your school administrator.')
+        return redirect('student:courses')
+
+    with transaction.atomic():
+        student = Student.objects.select_for_update().get(pk=student_profile.pk)
+
+        if student.cohort_id:
+            if student.cohort_id == cohort_id:
+                messages.info(request, f'You are already enrolled in {student.cohort.name}.')
+            else:
+                messages.error(request, 'You are already enrolled in a cohort. Contact your school administrator to change cohorts.')
+            return redirect('student:courses')
+
+        cohort = Cohort.objects.select_for_update().filter(
+            pk=cohort_id,
+            school_id=student.school_id,
+            status='active',
+        ).first()
+        if not cohort:
+            messages.error(request, 'That cohort is not available for your school.')
+            return redirect('student:courses')
+
+        if cohort.track not in (student.track, 'both'):
+            messages.error(request, 'That cohort is not available for your learning track.')
+            return redirect('student:courses')
+
+        matching_modules = cohort.modules.filter(is_published=True).filter(
+            Q(track=student.track) | Q(track='both')
+        )
+        if not matching_modules.exists():
+            messages.error(request, 'That cohort does not have any published modules for your track yet.')
+            return redirect('student:courses')
+
+        if cohort.current_enrollment >= cohort.max_students:
+            messages.error(request, 'That cohort is full. Please choose another open cohort.')
+            return redirect('student:courses')
+
+        student.cohort = cohort
+        student.save(update_fields=['cohort', 'updated_at'])
+
+    messages.success(request, f'You are now enrolled in {cohort.name}.')
+    return redirect('student:courses')
 
 
 # ============================================================================

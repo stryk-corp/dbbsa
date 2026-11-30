@@ -4,6 +4,7 @@ from django.utils import timezone
 from django.db.models.signals import post_save, pre_save
 from django.dispatch import receiver
 from django.contrib.auth.models import User
+from django.core.exceptions import ValidationError
 
 from .models import Student, Instructor, Parent, User_Profile, WaitlistEntry
 
@@ -18,6 +19,8 @@ def _normalize_role(role_value):
     if not role_value:
         return 'student'
     normalized = role_value.strip().lower().replace(' ', '_')
+    if normalized == 'guardian':
+        return 'parent'
     valid_roles = {choice[0] for choice in User_Profile.ROLE_CHOICES}
     return normalized if normalized in valid_roles else 'student'
 
@@ -35,6 +38,20 @@ def _generate_username(email):
 
 
 def _create_waitlist_portal_user(entry):
+    role = _normalize_role(entry.role_requested)
+    full_name = (entry.full_name or '').strip()
+    if role == 'student' and (
+        not full_name
+        or not entry.target_school_id
+        or not entry.dob
+        or not entry.track
+    ):
+        raise ValidationError(
+            'Student approval requires a full name, school, date of birth, and learning track.'
+        )
+    if role == 'student' and entry.target_school.tracks_offered not in (entry.track, 'both'):
+        raise ValidationError('The selected school does not offer this learning track.')
+
     username = _generate_username(entry.email)
     user, created = User.objects.get_or_create(
         username=username,
@@ -48,11 +65,23 @@ def _create_waitlist_portal_user(entry):
         user.email = entry.email
         user.save(update_fields=['email'])
 
-    role = _normalize_role(entry.role_requested)
     profile = _ensure_profile(user, role)
     if not profile.digital_id:
         profile.digital_id = f'NV-{uuid.uuid4().hex[:8].upper()}'
     profile.save(update_fields=['digital_id'])
+
+    if role == 'student':
+        name_parts = full_name.split()
+        Student.objects.get_or_create(
+            user=user,
+            defaults={
+                'school': entry.target_school,
+                'first_name': name_parts[0],
+                'last_name': ' '.join(name_parts[1:]),
+                'date_of_birth': entry.dob,
+                'track': entry.track,
+            },
+        )
 
     if not entry.processed_at:
         entry.processed_at = timezone.now()

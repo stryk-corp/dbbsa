@@ -1,0 +1,51 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Cohorts | {{ school_name }}</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+</head>
+<body class="min-h-screen bg-slate-50 text-slate-900">
+    <main class="mx-auto max-w-7xl px-5 py-8 sm:px-8 sm:py-10">
+        <a href="{% url 'school_admin:dashboard' %}" class="text-sm font-semibold text-emerald-800 hover:underline">← School dashboard</a>
+        <div class="mt-5 flex flex-wrap items-end justify-between gap-3">
+            <div>
+                <p class="text-xs font-semibold uppercase tracking-[0.2em] text-emerald-800">School portal</p>
+                <h1 class="mt-2 text-3xl font-bold">Cohorts &amp; classes</h1>
+                <p class="mt-2 text-slate-600">{{ school_name }}</p>
+            </div>
+            <span class="rounded-full bg-slate-200 px-4 py-2 text-sm font-semibold">{{ cohorts|length }} cohort{{ cohorts|length|pluralize }}</span>
+        </div>
+        {% if school_setup_missing %}
+            <div role="alert" class="mt-6 rounded-xl border border-amber-300 bg-amber-50 p-4 text-amber-950">Your account is not linked to a school. Contact a DBBSA super administrator.</div>
+        {% endif %}
+        <section class="mt-7 overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
+            {% if cohorts %}
+                <div class="overflow-x-auto">
+                    <table class="w-full min-w-[700px] text-left text-sm">
+                        <thead class="bg-slate-100 text-xs uppercase tracking-wide text-slate-600">
+                            <tr><th class="px-5 py-4">Cohort</th><th class="px-5 py-4">Track</th><th class="px-5 py-4">Instructor</th><th class="px-5 py-4">Enrollment</th><th class="px-5 py-4">Dates</th><th class="px-5 py-4">Status</th></tr>
+                        </thead>
+                        <tbody class="divide-y divide-slate-100">
+                            {% for cohort in cohorts %}
+                                <tr>
+                                    <td class="px-5 py-4 font-semibold">{{ cohort.name }}</td>
+                                    <td class="px-5 py-4">{{ cohort.get_track_display }}</td>
+                                    <td class="px-5 py-4">{% if cohort.instructor %}{{ cohort.instructor.first_name }} {{ cohort.instructor.last_name }}{% else %}Not assigned{% endif %}</td>
+                                    <td class="px-5 py-4">{{ cohort.active_students }} / {{ cohort.max_students }}</td>
+                                    <td class="px-5 py-4">{{ cohort.start_date }} – {{ cohort.end_date }}</td>
+                                    <td class="px-5 py-4">{{ cohort.get_status_display }}</td>
+                                </tr>
+                            {% endfor %}
+                        </tbody>
+                    </table>
+                </div>
+            {% else %}
+                <p class="p-6 text-sm text-slate-600">There are no cohorts to show yet.</p>
+            {% endif %}
+        </section>
+        <p class="mt-4 text-xs text-slate-500">This page is read-only. Contact a DBBSA administrator to change cohort assignments.</p>
+    </main>
+</body>
+</html>

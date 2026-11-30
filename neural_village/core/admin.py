@@ -78,6 +78,7 @@ class CohortAdmin(admin.ModelAdmin):
     list_display = ('name', 'school', 'track', 'status', 'instructor', 'start_date', 'end_date', 'current_enrollment')
     list_filter = ('track', 'status', 'school')
     search_fields = ('name', 'school__name', 'instructor__first_name', 'instructor__last_name')
+    filter_horizontal = ('modules',)
     raw_id_fields = ('school', 'instructor')
     readonly_fields = ('created_at', 'updated_at')
 
@@ -108,11 +109,11 @@ class CohortAdmin(admin.ModelAdmin):
 
 
 class UserProfileAdmin(admin.ModelAdmin):
-    list_display = ('user', 'role', 'digital_id', 'is_verified', 'requires_2fa')
-    list_filter = ('role', 'is_verified', 'requires_2fa')
+    list_display = ('user', 'role', 'school', 'digital_id', 'is_verified', 'requires_2fa')
+    list_filter = ('role', 'school', 'is_verified', 'requires_2fa')
     search_fields = ('user__username', 'user__email', 'digital_id')
     readonly_fields = ('created_at', 'updated_at')
-    raw_id_fields = ('user',)
+    raw_id_fields = ('user', 'school')
 
 
 class NavigationEventAdmin(admin.ModelAdmin):
@@ -174,7 +175,7 @@ class TransactionWebhookLogAdmin(admin.ModelAdmin):
 
 
 class WaitlistEntryAdmin(admin.ModelAdmin):
-    list_display = ('email', 'full_name', 'role_requested', 'status', 'created_at')
+    list_display = ('email', 'full_name', 'role_requested', 'target_school', 'track', 'status', 'created_at')
     list_filter = ('status', 'role_requested')
     search_fields = ('email', 'full_name', 'payment_reference')
     readonly_fields = ('created_at', 'processed_at', 'temp_token')
@@ -187,9 +188,21 @@ class WaitlistEntryAdmin(admin.ModelAdmin):
         from .models import User_Profile
 
         created = 0
+        skipped = 0
         for entry in queryset:
             if entry.status in ('PROVISIONED', 'APPROVED'):
                 continue
+            role = _normalize_role(entry.role_requested)
+            if role == 'student' and (
+                not (entry.full_name or '').strip()
+                or not entry.target_school_id
+                or not entry.dob
+                or not entry.track
+                or entry.target_school.tracks_offered not in (entry.track, 'both')
+            ):
+                skipped += 1
+                continue
+
             username = entry.email.split('@')[0]
             user, created_flag = User.objects.get_or_create(
                 username=username,
@@ -203,7 +216,6 @@ class WaitlistEntryAdmin(admin.ModelAdmin):
                 user.save(update_fields=['email'])
 
             # Create or update user profile
-            role = _normalize_role(entry.role_requested)
             up, _ = User_Profile.objects.get_or_create(
                 user=user,
                 defaults={
@@ -225,7 +237,10 @@ class WaitlistEntryAdmin(admin.ModelAdmin):
             entry.save()
             created += 1
 
-        self.message_user(request, f"Provisioned {created} account(s).")
+        message = f"Provisioned {created} account(s)."
+        if skipped:
+            message += f" Skipped {skipped} student application(s) with incomplete details or a school/track mismatch."
+        self.message_user(request, message)
     provision_accounts.short_description = 'Provision accounts for selected waitlist entries'
 
     def send_credentials_and_remove(self, request, queryset):
